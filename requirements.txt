@@ -1,0 +1,4 @@
+# Python dependencies for the benchmark and visualisation scripts (scripts/).
+# run_benchmark.py and analyze_results.py use only the standard library.
+# plot_results.py requires matplotlib.
+matplotlib>=3.7

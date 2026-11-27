@@ -1,0 +1,61 @@
+%% Architecture of the packet processing engine as implemented in this repository.
+%% Render: npx -y @mermaid-js/mermaid-cli -i docs/architecture.mmd -o docs/architecture.png -w 1600 -b white
+flowchart LR
+
+  GEN["packet_generator<br/>CLI traffic source<br/>UDP / framed TCP"]
+
+  subgraph ING["Ingestion layer — POSIX sockets"]
+    direction TB
+    UDP["UDPReceiver<br/>non-blocking recvfrom<br/>SO_RCVBUF tuning"]
+    TCP["TCPReceiver<br/>36-byte wire header<br/>stream framing"]
+  end
+
+  Q["ThreadSafeQueue&lt;Packet&gt;<br/>bounded MPMC queue<br/>backpressure + drop counter"]
+
+  subgraph POOL["WorkerThreadPool — N consumer threads"]
+    direction TB
+    VAL["PacketValidator<br/>length / ports / checksum"]
+    CLS["PacketClassifier<br/>5-tuple / QoS category"]
+    PROC["PacketProcessor<br/>CRC32 + payload hash"]
+    VAL --> CLS --> PROC
+  end
+
+  MET["MetricsCollector<br/>cache-line padded atomics<br/>bounded latency reservoir"]
+
+  subgraph OUT["Observability"]
+    direction TB
+    LOG["Logger<br/>console telemetry"]
+    JSON["JSON snapshot<br/>--metrics-output"]
+    WEB["WebDashboardServer<br/>HTTP :8080 + web/index.html"]
+  end
+
+  subgraph AUT["Python automation"]
+    direction TB
+    RUN["run_benchmark.py<br/>experiments A–E"]
+    ANA["analyze_results.py<br/>Markdown report"]
+    PLOT["plot_results.py<br/>Matplotlib charts"]
+    RUN --> ANA --> PLOT
+  end
+
+  GEN -->|"UDP"| UDP
+  GEN -->|"TCP"| TCP
+  UDP --> Q
+  TCP --> Q
+  Q -->|"dequeue (move)"| POOL
+  POOL --> MET
+  MET --> LOG
+  MET --> JSON
+  MET --> WEB
+  RUN -.->|"spawns / drives"| GEN
+  ANA -.->|"reads CSV + JSON"| MET
+
+  classDef cli fill:#0f172a,stroke:#0f172a,color:#f8fafc;
+  classDef svc fill:#eef4ff,stroke:#3b6fd4,stroke-width:1.5px,color:#0f172a;
+  classDef infra fill:#fff7ed,stroke:#d97706,stroke-width:1.5px,color:#0f172a;
+  classDef out fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#0f172a;
+  classDef py fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a;
+  class GEN cli;
+  class UDP,TCP,VAL,CLS,PROC svc;
+  class Q,MET infra;
+  class LOG,JSON,WEB out;
+  class RUN,ANA,PLOT py;

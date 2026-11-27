@@ -1,0 +1,8 @@
+# Normalise line endings across platforms; keep images binary.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
